@@ -141,9 +141,22 @@ namespace ProyectoWong.Helpers
                 using var doc = JsonDocument.Parse(linea);
                 var root = doc.RootElement;
 
+                // Avisos de la línea de pruebas (banda): no son lecturas
+                if (root.TryGetProperty("evento", out var ev) && ev.ValueKind == JsonValueKind.String)
+                {
+                    _store.RegistrarEvento(LeerEvento(root, ev.GetString() ?? ""));
+                    return;
+                }
+
+                lectura.Pieza = LeerEntero(root, "pieza");
+                lectura.Estacion = LeerEntero(root, "estacion");
+
                 if (root.TryGetProperty("error", out var err) && err.ValueKind == JsonValueKind.String)
                 {
                     lectura.Error = err.GetString();
+                    var evError = LeerEvento(root, "error");
+                    evError.Mensaje = lectura.Error;
+                    _store.RegistrarEvento(evError);
                 }
                 else
                 {
@@ -163,6 +176,32 @@ namespace ProyectoWong.Helpers
 
             _store.RegistrarLectura(lectura);
         }
+
+        private static EventoLinea LeerEvento(JsonElement root, string tipo)
+        {
+            var evento = new EventoLinea
+            {
+                Tipo = tipo,
+                Pieza = LeerEntero(root, "pieza"),
+                Estacion = LeerEntero(root, "estacion"),
+                Duracion = LeerEntero(root, "duracion"),
+                Aprobada = LeerBool(root, "aprobada"),
+                Rpm = LeerNumero(root, "rpm"),
+                Ruido = LeerNumero(root, "ruido"),
+                Vibracion = LeerNumero(root, "vibracion"),
+                Temperatura = LeerNumero(root, "temp"),
+                Humedad = LeerNumero(root, "hum")
+            };
+            if (root.TryGetProperty("fallas", out var f) && f.ValueKind == JsonValueKind.Array)
+                evento.Fallas = f.EnumerateArray()
+                    .Where(x => x.ValueKind == JsonValueKind.String)
+                    .Select(x => x.GetString()!)
+                    .ToList();
+            return evento;
+        }
+
+        private static int? LeerEntero(JsonElement root, string nombre) =>
+            root.TryGetProperty(nombre, out var v) && v.ValueKind == JsonValueKind.Number && v.TryGetInt32(out int n) ? n : null;
 
         private static double? LeerNumero(JsonElement root, string nombre) =>
             root.TryGetProperty(nombre, out var v) && v.ValueKind == JsonValueKind.Number ? v.GetDouble() : null;

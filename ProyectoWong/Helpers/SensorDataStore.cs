@@ -1,4 +1,4 @@
-using ProyectoWong.Models.Sensores;
+﻿using ProyectoWong.Models.Sensores;
 
 namespace ProyectoWong.Helpers
 {
@@ -6,9 +6,12 @@ namespace ProyectoWong.Helpers
     // Se registra como Singleton: lo escribe SensorSerialService y lo lee el controlador.
     public class SensorDataStore
     {
-        private const int MaxHistorial = 120; // 2 min a 1 lectura por segundo: cabe una prueba completa de 60 s
+        private const int MaxHistorial = 200; // cabe una pieza completa de la banda (3 estaciones x 30 s)
+        private const int MaxEventos = 200;
         private readonly object _lock = new();
         private readonly List<LecturaSensor> _historial = new();
+        private readonly List<EventoLinea> _eventos = new(); // del más viejo al más nuevo
+        private long _ultimoEventoId;
 
         private LecturaSensor? _ultima;
         private string _estado = "Sin iniciar";
@@ -25,6 +28,26 @@ namespace ProyectoWong.Helpers
                 _historial.Insert(0, lectura);
                 if (_historial.Count > MaxHistorial)
                     _historial.RemoveRange(MaxHistorial, _historial.Count - MaxHistorial);
+            }
+        }
+
+        public void RegistrarEvento(EventoLinea evento)
+        {
+            lock (_lock)
+            {
+                evento.Id = ++_ultimoEventoId;
+                _eventos.Add(evento);
+                if (_eventos.Count > MaxEventos)
+                    _eventos.RemoveRange(0, _eventos.Count - MaxEventos);
+            }
+        }
+
+        // Eventos posteriores al id indicado (la pantalla manda el último que ya procesó).
+        public (List<EventoLinea> Eventos, long UltimoId) ObtenerEventos(long desdeId)
+        {
+            lock (_lock)
+            {
+                return (_eventos.Where(e => e.Id > desdeId).ToList(), _ultimoEventoId);
             }
         }
 

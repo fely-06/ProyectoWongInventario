@@ -17,5 +17,28 @@ namespace ProyectoWong.Models.Sensores
         public string? Error { get; set; }          // ej. "ERROR_SENSOR_DHT"
         public string Cruda { get; set; } = "";     // línea tal cual llegó del Arduino
         public string Estado { get; set; } = "OK";
+        public int? Pieza { get; set; }             // número de pieza en la banda (pruebasArduinoGarra)
+        public int? Estacion { get; set; }          // estación de la banda donde se tomó (1, 2 o 3)
+    }
+
+    // Aviso de la línea de pruebas (pruebasArduinoGarra): en qué va la pieza sobre la banda.
+    // Tipos: listo, detectada, pieza, avanzando, estacion, fin_estacion, resultado, detenido, error
+    public class EventoLinea
+    {
+        public long Id { get; set; }
+        public DateTime FechaHora { get; set; } = DateTime.Now;
+        public string Tipo { get; set; } = "";
+        public int? Pieza { get; set; }
+        public int? Estacion { get; set; }          // en "avanzando", 4 = hacia la garra
+        public int? Duracion { get; set; }          // segundos de medición de la estación
+        public bool? Aprobada { get; set; }
+        public List<string> Fallas { get; set; } = new();
+        public string? Mensaje { get; set; }
+        // Promedios con los que el Arduino evaluó la estación (fin_estacion)
+        public double? Rpm { get; set; }
+        public double? Ruido { get; set; }
+        public double? Vibracion { get; set; }
+        public double? Temperatura { get; set; }
+        public double? Humedad { get; set; }
     }
 }

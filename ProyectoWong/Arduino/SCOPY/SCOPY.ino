@@ -19,7 +19,7 @@ const float humMax = 90.0;          // % máximo (límite útil del DHT11)
 const float rpmMin = 2000.0;
 const float corrienteMax = 500.0;   // Ejemplo: 500 mA máximo permitido
 const float vibracionMax = 1.30;    // Umbral de vibración (en g). 1.0 = quieto.
-const float ruidoMax = 30.0;        // Nivel de ruido máximo permitido (dB aprox.)
+const float ruidoMax = 50.0;        // Nivel de ruido máximo permitido (dB aprox.)
 
 // ---- Calibración del sensor de sonido RQ-S001 ----
 // El módulo entrega la señal del micrófono montada en ~2.5 V. Se mide la amplitud pico a pico

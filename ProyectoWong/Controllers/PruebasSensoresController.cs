@@ -17,7 +17,7 @@ namespace ProyectoWong.Controllers
         private const double HumedadMin = 60.0;   // %
         private const double HumedadMax = 90.0;   // %
         private const double VibracionMax = 1.30; // g
-        private const double RuidoMax = 30.0;     // dB aprox.
+        private const double RuidoMax = 50.0;     // dB aprox.
 
         private readonly SensorDataStore _store;
         private readonly SensorSerialService _serialService;
@@ -44,6 +44,14 @@ namespace ProyectoWong.Controllers
             try { puertos = SerialPort.GetPortNames(); }
             catch { puertos = Array.Empty<string>(); }
             return Json(new { conectado, puerto, estado, puertosDisponibles = puertos, ultima, historial });
+        }
+
+        // Avisos de la banda posteriores a "desde" (el último id que la pantalla ya procesó)
+        [HttpGet("Eventos")]
+        public IActionResult Eventos(long desde = 0)
+        {
+            var (eventos, ultimoId) = _store.ObtenerEventos(desde);
+            return Json(new { eventos, ultimoId });
         }
 
         [HttpPost("Limpiar")]

@@ -375,6 +375,21 @@
                     background: #fef2f2;
                 }
 
+            /* Estado de la banda */
+            .estado-linea {
+                text-align: center;
+                font-weight: 700;
+                color: #475569;
+                background: #f1f5f9;
+                border-radius: 12px;
+                padding: 0.6rem 1rem;
+                margin-bottom: 1.25rem;
+            }
+
+            .action-area .btn-wizard {
+                margin: 0.25rem;
+            }
+
             /* Result Badge */
             .result-badge {
                 display: none;
@@ -390,6 +405,13 @@
                     background: #dcfce7;
                     color: #166534;
                     border: 2px solid #86efac;
+                    display: block;
+                }
+
+                .result-badge.aviso {
+                    background: #fef3c7;
+                    color: #92400e;
+                    border: 2px solid #fcd34d;
                     display: block;
                 }
 
@@ -610,6 +632,8 @@
                         <ul id="stepInstructions"></ul>
                     </div>
 
+                    <div id="estadoLinea" class="estado-linea"></div>
+
                     <div class="live-data-grid" id="liveDataGrid"></div>
 
                     <div id="resultBadge" class="result-badge"></div>
@@ -619,19 +643,16 @@
 
                     <div class="action-area">
                         <div id="measuring" class="measuring"><span class="pulse-dot"></span> Midiendo...</div>
-                        <div id="timerDisplay" class="timer-display">01:00</div>
+                        <div id="timerDisplay" class="timer-display">00:30</div>
                         <div id="timerProgress" class="timer-progress"><div id="timerBar" class="bar"></div></div>
-                        <button id="btnStart" class="btn-wizard btn-start" onclick="iniciarPrueba()">
-                            <i class="bi bi-play-circle-fill"></i> INICIAR PRUEBA
+                        <button id="btnStart" class="btn-wizard btn-start" onclick="iniciarLinea()">
+                            <i class="bi bi-play-circle-fill"></i> INICIAR LÍNEA
                         </button>
-                        <button id="btnNext" class="btn-wizard btn-next" onclick="siguientePaso()">
-                            SIGUIENTE PRUEBA <i class="bi bi-arrow-right-circle-fill"></i>
+                        <button id="btnForzar" class="btn-wizard btn-next" onclick="forzarPieza()">
+                            <i class="bi bi-skip-forward-fill"></i> ARRANCAR BANDA AHORA
                         </button>
-                        <button id="btnRepeat" class="btn-wizard btn-repeat" onclick="repetirPrueba()">
-                            <i class="bi bi-arrow-repeat"></i> REPETIR PRUEBA
-                        </button>
-                        <button id="btnReset" class="btn-wizard btn-reset" onclick="reiniciarTodo()">
-                            <i class="bi bi-arrow-counterclockwise"></i> REINICIAR TODO
+                        <button id="btnStop" class="btn-wizard btn-reset" onclick="detenerLinea()">
+                            <i class="bi bi-stop-circle-fill"></i> DETENER LÍNEA
                         </button>
                     </div>
                 </div>
@@ -641,14 +662,15 @@
 
     <script src="~/lib/jquery/dist/jquery.js"></script>
     <script>
-            const MUESTRAS_EVALUACION = 5;
-
+            // La línea de pruebas la controla el Arduino (pruebasArduinoGarra): la banda lleva la pieza
+            // por 3 estaciones de 30 s y la garra la clasifica. Esta pantalla solo sigue los avisos
+            // ("eventos") que manda el Arduino, muestra las lecturas y guarda el resultado de cada pieza.
             const LIMITES = {
                 rpm:         { min: 2000, max: null, unidad: 'RPM', decimales: 0, texto: 'Mín. 2000 RPM' },
                 temperatura: { min: 18,   max: 28,   unidad: '°C',  decimales: 1, texto: '18 – 28 °C' },
                 humedad:     { min: 60,   max: 90,   unidad: '%',   decimales: 1, texto: '60 – 90 %' },
                 vibracion:   { min: null, max: 1.30, unidad: 'g',   decimales: 2, texto: 'Máx. 1.30 g' },
-                ruido:       { min: null, max: 30,   unidad: 'dB',  decimales: 1, texto: 'Máx. 30 dB' }
+                ruido:       { min: null, max: 50,   unidad: 'dB',  decimales: 1, texto: 'Máx. 50 dB' }
             };
 
             const METRICAS = {
@@ -659,104 +681,90 @@
                 ruido:       { etiqueta: 'Ruido',       unidad: 'dB',  id: 'liveRuido' }
             };
 
+            // Mismo orden que las estaciones de la banda
             const pasos = [
                 {
-                    id: 'rpm',
-                    titulo: 'Prueba 1: Velocidad (RPM)',
+                    id: 'est1', etiqueta: 'RPM / RUIDO',
+                    titulo: 'Estación 1: Velocidad y Ruido',
                     instrucciones: [
-                        'Coloque el producto firmemente sobre la base de pruebas.',
-                        'Asegure las correas o soportes para evitar vibraciones externas.',
-                        'Verifique que el sensor infrarrojo esté alineado con la marca reflectante.'
+                        'El ventilador debe ir encendido sobre la banda.',
+                        'El sensor infrarrojo debe quedar alineado con las aspas al detenerse la pieza.',
+                        'El micrófono queda a unos 10 cm del ventilador, sin flujo de aire directo. Mantenga silencio.'
                     ],
-                    duracion: 60,
-                    metricas: ['rpm'],
-                    evalua: ['rpm']
+                    duracion: 30,
+                    metricas: ['rpm', 'ruido'],
+                    evalua: ['rpm', 'ruido']
                 },
                 {
-                    id: 'temp',
-                    titulo: 'Prueba 2: Temperatura y Humedad',
+                    id: 'est2', etiqueta: 'VIBRACIÓN',
+                    titulo: 'Estación 2: Vibración',
                     instrucciones: [
-                        'Asegúrese de que el producto haya estado encendido al menos 2 minutos.',
-                        'El sensor DHT11 debe estar a menos de 5 cm de la superficie de prueba.',
-                        'No obstruya las ranuras de ventilación del producto.',
-                        'Llene el depósito del difusor de agua y verifique que esté encendido; el sensor debe quedar frente a la salida de vapor.'
+                        'El sensor HW-123 (MPU6050) debe quedar plano y en contacto con la pieza.',
+                        'En reposo marca cerca de 1.00 g.',
+                        'No toque la banda ni el producto mientras se mide.'
                     ],
-                    duracion: 60,
-                    metricas: ['temperatura', 'humedad'],
-                    evalua: ['temperatura', 'humedad']
-                },
-                {
-                    id: 'vibracion',
-                    titulo: 'Prueba 3: Vibración',
-                    instrucciones: [
-                        'Fije el sensor HW-123 (MPU6050) a la carcasa del producto con cinta doble cara o abrazadera.',
-                        'Mantenga el sensor plano (eje Z hacia arriba); en reposo debe marcar cerca de 1.00 g.',
-                        'No toque la mesa ni el producto mientras se mide.'
-                    ],
-                    duracion: 60,
+                    duracion: 30,
                     metricas: ['vibracion'],
                     evalua: ['vibracion']
                 },
                 {
-                    id: 'ruido',
-                    titulo: 'Prueba 4: Nivel de Ruido',
+                    id: 'est3', etiqueta: 'TEMP / HUM',
+                    titulo: 'Estación 3: Temperatura y Humedad',
                     instrucciones: [
-                        'Coloque el micrófono del sensor RQ-S001 a unos 10 cm del ventilador, sin que le llegue el flujo de aire directo.',
-                        'Mantenga silencio en el área de pruebas durante la medición.',
-                        'No mueva el sensor ni el producto mientras se mide.'
+                        'El DHT11 debe quedar frente a la salida de vapor del difusor, a menos de 5 cm.',
+                        'El depósito del difusor debe estar lleno y encendido.',
+                        'No obstruya las ranuras de ventilación del producto.'
                     ],
-                    duracion: 60,
-                    metricas: ['ruido'],
-                    evalua: ['ruido']
+                    duracion: 30,
+                    metricas: ['temperatura', 'humedad'],
+                    evalua: ['temperatura', 'humedad']
                 }
             ];
 
-            let pasoActual = 0;
-            let tiempoRestante = 0;
-            let intervaloPrueba = null;
-            let intervaloPolling = null;
-            let pruebaEnCurso = false;
-            let resultados = [];
-            let lecturasPorPaso = [];   // lecturas válidas de cada prueba, en orden de llegada
+            // Id de la falla que se manda al servidor para el motivo del scrap automático
+            const ID_FALLA = { rpm: 'rpm', temperatura: 'temp', humedad: 'humedad', vibracion: 'vibracion', ruido: 'ruido' };
 
-            // Variables para Órdenes de Producción
+            let lineaActiva = false;      // la pantalla está registrando piezas para la OP elegida
+            let ultimoEventoId = 0;
+            let revisando = false;
+            let piezaActual = null;       // número de pieza que manda el Arduino
+            let inicioPieza = null;
+            let pasoActual = -1;          // estación que se está midiendo (-1 = ninguna)
+            let midiendo = false;
+            let tiempoRestante = 0;
+            let intervaloTimer = null;
+            let resultados = [];
+            let lecturasPorPaso = [];
+
             let ordenesDisponibles = [];
             let opSeleccionada = null;
 
             const mostrar = ($el) => $el.css('display', 'inline-flex');
             const ocultar = ($el) => $el.css('display', 'none');
             const esNumero = (v) => typeof v === 'number' && isFinite(v);
+            const esc = (t) => $('<div>').text(t == null ? '' : String(t)).html();
 
-            $(document).ready(function () {
-                renderizarPasos();
-                cargarPaso(0);
+            $(document).ready(async function () {
+                pantallaEspera();
                 verificarConexion();
                 setInterval(verificarConexion, 3000);
 
-                // Cargar órdenes de producción y evento
                 cargarOrdenesProduccion();
                 $('#selectOrdenProduccion').on('change', function () {
                     const id = parseInt($(this).val());
                     opSeleccionada = ordenesDisponibles.find(o => o.id === id) || null;
                     actualizarTarjetaOP();
                 });
+
+                // Se ignoran los avisos viejos: solo cuentan los que lleguen desde ahora
+                try {
+                    const r = await $.get('/PruebasSensores/Eventos', { desde: Number.MAX_SAFE_INTEGER });
+                    ultimoEventoId = r.ultimoId || 0;
+                } catch (e) { }
+                setInterval(revisarLinea, 1000);
             });
 
             // ---------- Cálculos ----------
-            function ultimoValido(datos, campo) {
-                const l = (datos.historial || []).find(x => !x.error && esNumero(x[campo]));
-                return l ? l[campo] : null;
-            }
-
-            function promedioReciente(datos, campo) {
-                const valores = (datos.historial || [])
-                    .filter(l => !l.error && esNumero(l[campo]))
-                    .slice(0, MUESTRAS_EVALUACION)
-                    .map(l => l[campo]);
-                if (valores.length === 0) return null;
-                return valores.reduce((a, b) => a + b, 0) / valores.length;
-            }
-
             function dentroDeLimites(campo, valor) {
                 const lim = LIMITES[campo];
                 if (!lim || !esNumero(valor)) return null;
@@ -771,22 +779,6 @@
                 return valor.toFixed(lim ? lim.decimales : 1);
             }
 
-            // Id de la falla que se manda al servidor para el motivo del scrap automático
-            const ID_FALLA = { rpm: 'rpm', temperatura: 'temp', humedad: 'humedad', vibracion: 'vibracion', ruido: 'ruido' };
-
-            // Un paso puede evaluar varias medidas (ej. temperatura y humedad): aprueba solo si todas cumplen
-            function evaluarPaso(paso, datos) {
-                const evaluaciones = paso.evalua.map(campo => {
-                    const valor = promedioReciente(datos, campo);
-                    return { campo, valor, aprobado: dentroDeLimites(campo, valor) === true };
-                });
-                return {
-                    evaluaciones,
-                    completo: evaluaciones.every(e => esNumero(e.valor)),
-                    aprobado: evaluaciones.every(e => e.aprobado)
-                };
-            }
-
             function textoRequerido(paso) {
                 if (paso.evalua.length === 1) return LIMITES[paso.evalua[0]].texto;
                 return paso.evalua.map(c => `${METRICAS[c].etiqueta}: ${LIMITES[c].texto}`).join(' · ');
@@ -798,35 +790,75 @@
                 return evaluaciones.map(e => `${METRICAS[e.campo].etiqueta}: ${valor(e)}`).join(' · ');
             }
 
+            // Lecturas de la pieza y estación indicadas (el historial viene de la más nueva a la más vieja)
+            function lecturasDe(datos, pieza, estacion) {
+                return (datos.historial || []).filter(l => !l.error && l.pieza === pieza && l.estacion === estacion);
+            }
+
             // ---------- Pantalla ----------
             function renderizarPasos() {
                 let html = '';
                 pasos.forEach((paso, index) => {
                     const r = resultados[index];
-                    let clase = index === pasoActual ? 'active' : (index < pasoActual ? 'completed' : '');
-                    let icono = index < pasoActual ? '<i class="bi bi-check-lg"></i>' : (index + 1);
-                    if (index < pasoActual && r && !r.aprobado) {
-                        clase += ' failed';
-                        icono = '<i class="bi bi-x-lg"></i>';
-                    } else if (index < pasoActual && !r) {
-                        // No se realizó: la pieza ya se había rechazado en una prueba anterior
-                        clase = '';
-                        icono = '–';
+                    let clase = '', icono = index + 1;
+                    if (r) {
+                        clase = r.aprobado ? 'completed' : 'completed failed';
+                        icono = r.aprobado ? '<i class="bi bi-check-lg"></i>' : '<i class="bi bi-x-lg"></i>';
+                    } else if (index === pasoActual) {
+                        clase = 'active';
+                    } else if (pasoActual >= pasos.length && piezaActual !== null) {
+                        icono = '–';   // no se realizó: la pieza ya se había rechazado
                     }
-                    html += `<div class="step-item ${clase}"><div class="step-circle">${icono}</div><div class="step-label">${paso.id.toUpperCase()}</div></div>`;
+                    html += `<div class="step-item ${clase}"><div class="step-circle">${icono}</div><div class="step-label">${paso.etiqueta}</div></div>`;
                 });
                 $('#progressSteps').html(html);
             }
 
-            function cargarPaso(index) {
-                if (index >= pasos.length) {
-                    mostrarResumenFinal();
-                    return;
-                }
-                pasoActual = index;
-                const paso = pasos[index];
+            function estadoLinea(texto) {
+                $('#estadoLinea').text(texto);
+            }
 
-                $('#stepTitle').text(paso.titulo);
+            function aviso(html, clase) {
+                $('#resultBadge').removeClass('pass fail aviso').addClass(clase).css('display', 'block').html(html);
+            }
+
+            function ocultarAviso() {
+                $('#resultBadge').removeClass('pass fail aviso').css('display', 'none').html('');
+            }
+
+            function botonesLinea() {
+                if (lineaActiva) {
+                    ocultar($('#btnStart'));
+                    mostrar($('#btnForzar'));
+                    mostrar($('#btnStop'));
+                } else {
+                    mostrar($('#btnStart'));
+                    ocultar($('#btnForzar'));
+                    ocultar($('#btnStop'));
+                }
+                $('#selectOrdenProduccion').prop('disabled', lineaActiva);
+            }
+
+            function pantallaEspera() {
+                pasoActual = -1;
+                $('#stepTitle').text('Línea de pruebas automática');
+                $('#stepInstructions').html([
+                    'Seleccione la orden de producción y presione <b>INICIAR LÍNEA</b>.',
+                    'Coloque la pieza en la entrada de la banda: el sensor ultrasónico la detecta y la banda arranca sola.',
+                    'La pieza se detiene 30 s en cada estación. Si falla una, se salta el resto y la garra la manda a rechazadas.',
+                    'Cada pieza se guarda sola en la orden al llegar a la garra.'
+                ].map(i => `<li>${i}</li>`).join(''));
+                $('#liveDataGrid').empty().hide();
+                detenerTimer();
+                $('#timerDisplay').css('display', 'none');
+                renderizarPasos();
+                botonesLinea();
+                estadoLinea(lineaActiva ? 'Esperando pieza en la entrada de la banda...' : 'Línea detenida.');
+            }
+
+            function cargarEstacion(index) {
+                const paso = pasos[index];
+                $('#stepTitle').text(`Pieza ${piezaActual} · ${paso.titulo}`);
                 $('#stepInstructions').html(paso.instrucciones.map(i => `<li>${i}</li>`).join(''));
 
                 let metricasHtml = '';
@@ -841,37 +873,42 @@
                     </div>`;
                 });
                 $('#liveDataGrid').html(metricasHtml).show();
-
-                $('#resultBadge').removeClass('pass fail').css('display', 'none').text('');
-                $('#tablaResultados').empty();
-                $('#timerDisplay').removeClass('running finished').css('display', '').text(formatoTiempo(paso.duracion));
-                $('#timerBar').css('width', '0%');
-                $('#timerProgress').removeClass('visible');
-                $('#measuring').removeClass('visible');
-
-                mostrar($('#btnStart'));
-                ocultar($('#btnNext'));
-                ocultar($('#btnRepeat'));
-                ocultar($('#btnReset'));
-                $('#btnNext').html(index === pasos.length - 1
-                    ? 'VER RESUMEN FINAL <i class="bi bi-file-earmark-check-fill"></i>'
-                    : 'SIGUIENTE PRUEBA <i class="bi bi-arrow-right-circle-fill"></i>');
-
-                renderizarPasos();
             }
 
             function actualizarMetrica(campo, valor) {
                 const info = METRICAS[campo];
-                const $valor = $('#' + info.id);
                 const $caja = $('#metric-' + campo);
-                $valor.text(formatearValor(campo, valor));
+                $('#' + info.id).text(formatearValor(campo, valor));
                 $caja.removeClass('ok bad');
                 const dentro = dentroDeLimites(campo, valor);
                 if (dentro === true) $caja.addClass('ok');
                 else if (dentro === false) $caja.addClass('bad');
             }
 
-            // ---------- Conexión ----------
+            function iniciarTimer(segundos) {
+                detenerTimer();
+                tiempoRestante = segundos;
+                $('#timerDisplay').removeClass('finished').addClass('running').css('display', '').text(formatoTiempo(segundos));
+                $('#timerBar').css('width', '0%');
+                $('#timerProgress').addClass('visible');
+                $('#measuring').addClass('visible');
+                intervaloTimer = setInterval(() => {
+                    tiempoRestante = Math.max(tiempoRestante - 1, 0);
+                    $('#timerDisplay').text(tiempoRestante > 0 ? formatoTiempo(tiempoRestante) : 'Evaluando...');
+                    $('#timerBar').css('width', ((segundos - tiempoRestante) / segundos * 100) + '%');
+                }, 1000);
+            }
+
+            function detenerTimer() {
+                clearInterval(intervaloTimer);
+                intervaloTimer = null;
+                midiendo = false;
+                $('#timerProgress').removeClass('visible');
+                $('#measuring').removeClass('visible');
+                $('#timerDisplay').removeClass('running');
+            }
+
+            // ---------- Conexión y órdenes ----------
             async function verificarConexion() {
                 try {
                     const r = await $.get('/PruebasSensores/Ultimos');
@@ -879,11 +916,10 @@
                         $('#connStatus').removeClass('off').addClass('on');
                         $('#connText').text('Arduino Conectado (' + r.puerto + ')');
                         return true;
-                    } else {
-                        $('#connStatus').removeClass('on').addClass('off');
-                        $('#connText').text(r.estado || 'Desconectado (Sin detalles)');
-                        return false;
                     }
+                    $('#connStatus').removeClass('on').addClass('off');
+                    $('#connText').text(r.estado || 'Desconectado (Sin detalles)');
+                    return false;
                 } catch (error) {
                     $('#connStatus').removeClass('on').addClass('off');
                     $('#connText').text('Error de Servidor al consultar');
@@ -898,17 +934,23 @@
                         ordenesDisponibles = res.data;
                         let html = '<option value="">-- Seleccione una Orden --</option>';
                         res.data.forEach(op => {
-                            // Texto claro, sin emojis de check, mostrando los datos reales de la BD
-                            html += `<option value="${op.id}">📋 OP: ${op.numeroOP} | ${op.producto} (OC: ${op.ordenCompra}) | Aprob: ${op.aprobados} | Rech: ${op.rechazados} | A probar: ${op.cantidadTotal}</option>`;
+                            html += `<option value="${op.id}">OP: ${esc(op.numeroOP)} | ${esc(op.producto)} (OC: ${esc(op.ordenCompra)}) | Aprob: ${op.aprobados} | Rech: ${op.rechazados} | A probar: ${op.cantidadTotal}</option>`;
                         });
                         $('#selectOrdenProduccion').html(html);
+                        if (opSeleccionada) {
+                            opSeleccionada = ordenesDisponibles.find(o => o.id === opSeleccionada.id) || null;
+                            if (opSeleccionada) $('#selectOrdenProduccion').val(opSeleccionada.id);
+                        }
                     } else {
+                        ordenesDisponibles = [];
+                        opSeleccionada = null;
                         $('#selectOrdenProduccion').html('<option value="">No hay órdenes pendientes de prueba</option>');
                     }
                 } catch (e) {
                     console.error("Error cargando OPs", e);
                     $('#selectOrdenProduccion').html('<option value="">Error al cargar órdenes</option>');
                 }
+                actualizarTarjetaOP();
             }
 
             function actualizarTarjetaOP() {
@@ -916,122 +958,183 @@
                     $('#opProgressCard').addClass('d-none');
                     return;
                 }
-
                 $('#opProgressCard').removeClass('d-none');
                 $('#opNumero').text(opSeleccionada.numeroOP);
                 $('#opTotal').text(opSeleccionada.cantidadTotal);
                 $('#opAprobados').text(opSeleccionada.aprobados);
                 $('#opRechazados').text(opSeleccionada.rechazados);
                 $('#opOC').text(opSeleccionada.ordenCompra);
-
                 const porcentaje = opSeleccionada.cantidadTotal > 0
                     ? ((opSeleccionada.aprobados + opSeleccionada.rechazados) / opSeleccionada.cantidadTotal) * 100
                     : 0;
                 $('#opProgressBar').css('width', Math.min(porcentaje, 100) + '%');
             }
 
-            // ---------- Prueba ----------
-            async function iniciarPrueba() {
-                if (pruebaEnCurso) return;
-
+            // ---------- Botones ----------
+            async function iniciarLinea() {
+                if (lineaActiva) return;
                 if (!opSeleccionada) {
-                    alert("⚠️ DEBES SELECCIONAR UNA ORDEN DE PRODUCCIÓN ANTES DE INICIAR.");
+                    alert("Seleccione una orden de producción antes de iniciar la línea.");
                     return;
                 }
-
-                const estaConectado = await verificarConexion();
-                if (!estaConectado) {
-                    alert("⚠️ No se detecta el Arduino conectado.\n\nDetalle del error: " + $('#connText').text());
+                if (opSeleccionada.aprobados + opSeleccionada.rechazados >= opSeleccionada.cantidadTotal) {
+                    alert("Esta orden ya tiene todas sus piezas probadas.");
                     return;
                 }
-
+                if (!(await verificarConexion())) {
+                    alert("No se detecta el Arduino conectado.\n\nDetalle: " + $('#connText').text());
+                    return;
+                }
                 try {
                     await $.post('/PruebasSensores/Limpiar');
-                    const inicio = await $.post('/PruebasSensores/Iniciar');
-                    if (!inicio || !inicio.success) {
-                        alert("️ No se pudo enviar la orden de inicio al Arduino. Revise la conexión e intente de nuevo.");
+                    // RESET deja al Arduino esperando pieza en la entrada (modo automático)
+                    const r = await $.post('/PruebasSensores/Reiniciar');
+                    if (!r || !r.success) {
+                        alert("No se pudo enviar la orden al Arduino. Revise la conexión e intente de nuevo.");
                         return;
                     }
                 } catch (e) {
-                    alert("⚠️ Error de servidor al iniciar la prueba.");
+                    alert("Error de servidor al iniciar la línea.");
                     return;
                 }
-
-                pruebaEnCurso = true;
-                const paso = pasos[pasoActual];
-                tiempoRestante = paso.duracion;
-
-                $('#resultBadge').removeClass('pass fail').css('display', 'none');
-                ocultar($('#btnStart'));
-                ocultar($('#btnRepeat'));
-                $('#timerDisplay').removeClass('finished').addClass('running').css('display', '').text(formatoTiempo(tiempoRestante));
-                $('#timerBar').css('width', '0%');
-                $('#timerProgress').addClass('visible');
-                $('#measuring').addClass('visible');
-
-                intervaloPrueba = setInterval(() => {
-                    tiempoRestante--;
-                    $('#timerDisplay').text(formatoTiempo(Math.max(tiempoRestante, 0)));
-                    $('#timerBar').css('width', ((paso.duracion - tiempoRestante) / paso.duracion * 100) + '%');
-                    if (tiempoRestante <= 0) {
-                        finalizarPrueba();
-                    }
-                }, 1000);
-
-                intervaloPolling = setInterval(obtenerDatosEnVivo, 1000);
+                lineaActiva = true;
+                piezaActual = null;
+                resultados = [];
+                lecturasPorPaso = [];
+                $('#tablaResultados').empty();
+                ocultarAviso();
+                pantallaEspera();
             }
 
-            function obtenerDatosEnVivo() {
-                $.get('/PruebasSensores/Ultimos', function (r) {
-                    if (!pruebaEnCurso) return;
-                    if (!r.conectado) {
-                        abortarPrueba("️ Se perdió la conexión con el Arduino durante la prueba.");
-                        return;
+            async function detenerLinea(sinConfirmar) {
+                if (!sinConfirmar && piezaActual !== null && pasoActual < pasos.length &&
+                    !confirm("Hay una pieza en prueba. Si detiene la línea su resultado no se guardará. ¿Detener?")) return;
+                try { await $.post('/PruebasSensores/Detener'); } catch (e) { }
+                lineaActiva = false;
+                piezaActual = null;
+                pantallaEspera();
+            }
+
+            // Arranca la banda aunque el ultrasónico no haya visto la pieza
+            async function forzarPieza() {
+                try {
+                    const r = await $.post('/PruebasSensores/Iniciar');
+                    if (!r || !r.success) alert("No se pudo enviar la orden al Arduino.");
+                } catch (e) {
+                    alert("Error de servidor al arrancar la banda.");
+                }
+            }
+
+            // ---------- Avisos del Arduino ----------
+            async function revisarLinea() {
+                if (revisando) return;
+                revisando = true;
+                try {
+                    const r = await $.get('/PruebasSensores/Eventos', { desde: ultimoEventoId });
+                    for (const ev of (r.eventos || [])) {
+                        ultimoEventoId = Math.max(ultimoEventoId, ev.id);
+                        await procesarEvento(ev);
                     }
-                    pasos[pasoActual].metricas.forEach(m => actualizarMetrica(m, ultimoValido(r, m)));
+                    if (midiendo) await actualizarEnVivo();
+                } catch (e) {
+                    // el servidor no respondió: se reintenta en el siguiente segundo
+                } finally {
+                    revisando = false;
+                }
+            }
+
+            async function actualizarEnVivo() {
+                const r = await $.get('/PruebasSensores/Ultimos');
+                if (!midiendo) return;
+                if (!r.conectado) {
+                    errorLinea('Se perdió la conexión con el Arduino durante la prueba');
+                    return;
+                }
+                const lecturas = lecturasDe(r, piezaActual, pasoActual + 1);
+                pasos[pasoActual].metricas.forEach(m => {
+                    const l = lecturas.find(x => esNumero(x[m]));
+                    actualizarMetrica(m, l ? l[m] : null);
                 });
             }
 
-            function abortarPrueba(mensaje) {
-                clearInterval(intervaloPrueba);
-                clearInterval(intervaloPolling);
-                pruebaEnCurso = false;
-                $.post('/PruebasSensores/Detener');
-                cargarPaso(pasoActual);
-                alert(mensaje);
-            }
-
-            async function finalizarPrueba() {
-                if (!pruebaEnCurso) return;
-                clearInterval(intervaloPrueba);
-                clearInterval(intervaloPolling);
-                pruebaEnCurso = false;
-
-                $('#timerProgress').removeClass('visible');
-                $('#measuring').removeClass('visible');
-                $('#timerDisplay').removeClass('running').addClass('finished').text("¡TIEMPO CULMINADO!");
-
-                try { await $.post('/PruebasSensores/Detener'); } catch (e) { }
-
-                let datos;
-                try {
-                    datos = await $.get('/PruebasSensores/Ultimos');
-                } catch (e) {
-                    alert("⚠️ No se pudieron leer los resultados del servidor.");
-                    mostrar($('#btnRepeat'));
+            async function procesarEvento(ev) {
+                if (!lineaActiva) {
+                    if (ev.tipo === 'pieza')
+                        aviso('<i class="bi bi-exclamation-triangle-fill"></i> Hay una pieza en la banda pero la línea no está iniciada en esta pantalla: su resultado no se guardará.', 'aviso');
                     return;
                 }
+                const dePiezaActual = ev.pieza === piezaActual;
 
-                const paso = pasos[pasoActual];
-                const ev = evaluarPaso(paso, datos);
-                const requerido = textoRequerido(paso);
+                switch (ev.tipo) {
+                    case 'listo':
+                        if (pasoActual < 0 || pasoActual >= pasos.length) estadoLinea('Esperando pieza en la entrada de la banda...');
+                        break;
+                    case 'detectada':
+                        estadoLinea('Pieza detectada en la entrada. La banda arranca en 2 s...');
+                        break;
+                    case 'pieza':
+                        nuevaPieza(ev.pieza);
+                        break;
+                    case 'avanzando':
+                        if (!dePiezaActual) break;
+                        detenerTimer();
+                        estadoLinea(ev.estacion <= pasos.length
+                            ? `Banda avanzando a la ${pasos[ev.estacion - 1].titulo}...`
+                            : 'Banda avanzando a la garra para clasificar la pieza...');
+                        break;
+                    case 'estacion':
+                        if (!dePiezaActual || !ev.estacion || ev.estacion > pasos.length) break;
+                        pasoActual = ev.estacion - 1;
+                        cargarEstacion(pasoActual);
+                        renderizarPasos();
+                        iniciarTimer(ev.duracion || pasos[pasoActual].duracion);
+                        midiendo = true;
+                        estadoLinea(`Banda detenida. Midiendo ${pasos[pasoActual].titulo}...`);
+                        break;
+                    case 'fin_estacion':
+                        if (dePiezaActual) await finEstacion(ev);
+                        break;
+                    case 'resultado':
+                        if (dePiezaActual) await resultadoPieza(ev);
+                        break;
+                    case 'error':
+                        errorLinea(ev.mensaje || 'Error en la línea');
+                        break;
+                    case 'detenido':
+                        lineaActiva = false;
+                        piezaActual = null;
+                        pantallaEspera();
+                        break;
+                }
+            }
 
-                // Lecturas de esta prueba (el historial viene de la más nueva a la más vieja).
-                // Solo se guardan las medidas que evalúa esta prueba.
-                lecturasPorPaso[pasoActual] = (datos.historial || [])
-                    .filter(l => !l.error)
-                    .slice().reverse()
-                    .map(l => ({
+            function nuevaPieza(numero) {
+                piezaActual = numero;
+                inicioPieza = Date.now();
+                resultados = [];
+                lecturasPorPaso = [];
+                pasoActual = -1;
+                $('#tablaResultados').empty();
+                ocultarAviso();
+                $('#stepTitle').text(`Pieza ${numero} en la banda`);
+                $('#stepInstructions').html('<li>La banda lleva la pieza a la Estación 1.</li>');
+                $('#liveDataGrid').empty().hide();
+                $('#timerDisplay').css('display', 'none');
+                renderizarPasos();
+                estadoLinea('Banda avanzando a la Estación 1...');
+            }
+
+            async function finEstacion(ev) {
+                const index = ev.estacion - 1;
+                const paso = pasos[index];
+                if (!paso) return;
+                detenerTimer();
+                $('#timerDisplay').addClass('finished').css('display', '').text('ESTACIÓN TERMINADA');
+
+                // Lecturas de esta estación para la tabla y para guardarlas con la prueba
+                try {
+                    const datos = await $.get('/PruebasSensores/Ultimos');
+                    lecturasPorPaso[index] = lecturasDe(datos, piezaActual, ev.estacion).slice().reverse().map(l => ({
                         fechaHora: l.fechaHora,
                         rpm: paso.metricas.includes('rpm') ? l.rpm : null,
                         temperatura: paso.metricas.includes('temperatura') ? l.temperatura : null,
@@ -1039,69 +1142,125 @@
                         vibracion: paso.metricas.includes('vibracion') ? l.vibracion : null,
                         ruido: paso.metricas.includes('ruido') ? l.ruido : null
                     }));
-
-                // Sin lecturas no se puede juzgar la pieza: es una falla del sensor, no del producto
-                if (!ev.completo) {
-                    $('#resultBadge').removeClass('pass').addClass('fail').css('display', 'block')
-                        .html('<i class="bi bi-exclamation-triangle-fill"></i> No llegaron lecturas válidas del sensor. Revise el Arduino y repita la prueba; la pieza no se marca como rechazada.');
-                    renderizarTablas(pasoActual);
-                    mostrar($('#btnRepeat'));
-                    return;
+                } catch (e) {
+                    lecturasPorPaso[index] = [];
                 }
 
-                const medido = textoMedido(ev.evaluaciones);
+                // El Arduino ya decidió con el promedio de las últimas 5 lecturas (la garra depende de eso)
+                const evaluaciones = paso.evalua.map(campo => {
+                    const valor = ev[campo];
+                    return { campo, valor, aprobado: dentroDeLimites(campo, valor) === true };
+                });
+                const aprobado = ev.aprobada === true;
+                const medido = textoMedido(evaluaciones);
 
-                resultados[pasoActual] = {
+                resultados[index] = {
                     titulo: paso.titulo,
-                    medido: medido,
-                    requerido: requerido,
-                    aprobado: ev.aprobado,
-                    fallas: ev.evaluaciones.filter(e => !e.aprobado).map(e => ID_FALLA[e.campo]),
+                    medido,
+                    requerido: textoRequerido(paso),
+                    aprobado,
+                    fallas: evaluaciones.filter(e => !e.aprobado).map(e => ID_FALLA[e.campo]),
                     duracion: paso.duracion
                 };
 
-                const $badge = $('#resultBadge');
-                $badge.removeClass('pass fail').addClass(ev.aprobado ? 'pass' : 'fail').css('display', 'block');
-                if (ev.aprobado) {
-                    $badge.html(`<i class="bi bi-check-circle-fill"></i> PRUEBA APROBADA: promedio ${medido} (requerido: ${requerido}).`);
-                } else {
-                    $badge.html(`<i class="bi bi-x-circle-fill"></i> PRUEBA RECHAZADA: promedio ${medido} (requerido: ${requerido}).`);
-                }
+                aviso(aprobado
+                    ? `<i class="bi bi-check-circle-fill"></i> ESTACIÓN APROBADA: promedio ${medido} (requerido: ${textoRequerido(paso)}).`
+                    : `<i class="bi bi-x-circle-fill"></i> ESTACIÓN RECHAZADA: promedio ${medido} (requerido: ${textoRequerido(paso)}). La pieza va directo a la garra.`,
+                    aprobado ? 'pass' : 'fail');
+                renderizarPasos();
+                renderizarTablas(index);
+            }
+
+            async function resultadoPieza(ev) {
+                detenerTimer();
+                pasoActual = pasos.length;
+                const todoOk = ev.aprobada === true;
+                const pieza = piezaActual;
+
+                $('#stepTitle').text(`Pieza ${pieza} · Resultado final`);
+                $('#stepInstructions').html(`<li>Orden <b>${esc(opSeleccionada.numeroOP)}</b> · ${esc(opSeleccionada.producto)}</li>
+                    <li>La garra deja la pieza en el recipiente de ${todoOk ? 'aprobadas (1)' : 'rechazadas (2)'}.</li>`);
+                $('#liveDataGrid').hide();
+                $('#timerDisplay').css('display', 'none');
+                renderizarPasos();
+                renderizarTablas();
+                estadoLinea('Clasificando pieza. Al terminar, la línea espera la siguiente.');
+
+                aviso((todoOk
+                    ? '<i class="bi bi-trophy-fill"></i> PRODUCTO APROBADO: cumple todas las especificaciones.'
+                    : '<i class="bi bi-x-octagon-fill"></i> PRODUCTO RECHAZADO: falló una prueba, la pieza se envía a scrap.')
+                    + '<br><small class="text-muted"><i class="bi bi-hourglass-split"></i> Guardando y actualizando contadores de la OP...</small>',
+                    todoOk ? 'pass' : 'fail');
+
+                const fallas = (ev.fallas && ev.fallas.length)
+                    ? ev.fallas
+                    : resultados.flatMap(r => r && !r.aprobado ? r.fallas : []);
 
                 try {
-                    const led = await $.post('/PruebasSensores/Resultado', { aprobado: ev.aprobado });
-                    if (!led || !led.success) $badge.append(' <small>(No se pudo enviar el resultado al LED)</small>');
-                } catch (e) {
-                    $badge.append(' <small>(No se pudo enviar el resultado al LED)</small>');
+                    const respuestaBD = await $.ajax({
+                        url: '/PruebasSensores/GuardarPrueba',
+                        type: 'POST',
+                        contentType: 'application/json',
+                        data: JSON.stringify({
+                            OrdenProduccionId: opSeleccionada.id,
+                            EsAprobado: todoOk,
+                            Observaciones: (todoOk ? 'Pruebas completadas exitosamente' : 'Fallo en límites establecidos') + ` (línea automática, pieza ${pieza})`,
+                            DuracionSegundos: Math.round((Date.now() - inicioPieza) / 1000),
+                            PruebasFallidas: fallas,
+                            Lecturas: lecturasPorPaso.flat().filter(Boolean)
+                        })
+                    });
+
+                    if (!respuestaBD.success) {
+                        $('#resultBadge small').html(`<i class="bi bi-exclamation-triangle-fill text-warning"></i> Error: ${esc(respuestaBD.error)}`);
+                        return;
+                    }
+
+                    opSeleccionada.aprobados = respuestaBD.nuevosContadores.aprobados;
+                    opSeleccionada.rechazados = respuestaBD.nuevosContadores.rechazados;
+                    actualizarTarjetaOP();
+                    $('#resultBadge small').html(`<i class="bi bi-check-circle-fill text-success"></i> Registro guardado. Contadores actualizados (Aprobados: ${opSeleccionada.aprobados} / Rechazados: ${opSeleccionada.rechazados}).`
+                        + (respuestaBD.scrapRegistrado ? '<br><i class="bi bi-recycle text-danger"></i> La pieza se registró como scrap automáticamente.' : ''));
+
+                    const respuestaCompletar = await $.ajax({
+                        url: '/PruebasSensores/CompletarOP',
+                        type: 'POST',
+                        contentType: 'application/json',
+                        data: JSON.stringify({ OrdenProduccionId: opSeleccionada.id })
+                    });
+                    if (respuestaCompletar.success) {
+                        $('#resultBadge').append(`<br><small class="text-info"><i class="bi bi-info-circle"></i> ${esc(respuestaCompletar.mensaje)}</small>`);
+                        // Orden terminada: se detiene la línea para no probar piezas de más
+                        if (respuestaCompletar.mensaje.includes("completada")) {
+                            await detenerLinea(true);
+                            alert("La Orden de Producción ha sido completada.\n\nAprobados: " + respuestaCompletar.totalAprobados + "\nRechazados: " + respuestaCompletar.totalRechazados + "\n\nLa línea se detuvo.");
+                            cargarOrdenesProduccion();
+                        }
+                    }
+                } catch (error) {
+                    $('#resultBadge small').html('<i class="bi bi-exclamation-triangle-fill text-danger"></i> Error de conexión al guardar en BD.');
                 }
-
-                renderizarTablas(pasoActual);
-
-                // Si la pieza falla una prueba ya no pasa a la siguiente: se rechaza y se va directo a scrap
-                if (!ev.aprobado) {
-                    mostrarResumenFinal();
-                    return;
-                }
-
-                mostrar($('#btnNext'));
             }
 
-            function repetirPrueba() {
-                delete resultados[pasoActual];
-                delete lecturasPorPaso[pasoActual];
-                cargarPaso(pasoActual);
+            function errorLinea(mensaje) {
+                detenerTimer();
+                lineaActiva = false;
+                piezaActual = null;
+                pantallaEspera();
+                estadoLinea('Línea detenida por un error.');
+                aviso(`<i class="bi bi-exclamation-triangle-fill"></i> La línea se detuvo: ${esc(mensaje)}.
+                    <br><small>La pieza no se guardó. Revise la banda y los sensores, retire la pieza y presione INICIAR LÍNEA.</small>`, 'fail');
             }
 
-            // Tabla de resultados por prueba + todas las lecturas medidas.
-            // soloPaso = índice para mostrar una sola prueba; sin él se muestran todas las realizadas.
+            // Tabla de resultados por estación + todas las lecturas medidas.
+            // soloPaso = índice para mostrar una sola estación; sin él se muestran todas.
             function renderizarTablas(soloPaso) {
                 const indices = soloPaso === undefined ? pasos.map((p, i) => i) : [soloPaso];
 
                 const filasResultado = indices.map(i => {
                     const r = resultados[i];
                     if (!r) {
-                        const motivo = lecturasPorPaso[i] ? 'Sin lecturas válidas' : 'No realizada (pieza ya rechazada)';
-                        return `<tr><td>${pasos[i].titulo}</td><td>--</td><td>${textoRequerido(pasos[i])}</td><td class="text-muted">${motivo}</td></tr>`;
+                        return `<tr><td>${pasos[i].titulo}</td><td>--</td><td>${textoRequerido(pasos[i])}</td><td class="text-muted">No realizada (pieza ya rechazada)</td></tr>`;
                     }
                     return `<tr><td>${r.titulo}</td><td><b>${r.medido}</b></td><td>${r.requerido}</td>
                         <td class="${r.aprobado ? 'dentro' : 'fuera'}">${r.aprobado ? 'APROBADA' : 'RECHAZADA'}</td></tr>`;
@@ -1112,7 +1271,7 @@
                     const estados = pasos[i].evalua.map(c => dentroDeLimites(c, l[c]));
                     const dentro = estados.includes(false) ? false : (estados.every(e => e === true) ? true : null);
                     const hora = new Date(l.fechaHora).toLocaleTimeString('es-MX', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
-                    return `<tr><td>${hora}</td><td>${pasos[i].id.toUpperCase()}</td>
+                    return `<tr><td>${hora}</td><td>${pasos[i].etiqueta}</td>
                         <td>${fmt(l.rpm, 0)}</td><td>${fmt(l.temperatura, 1)}</td><td>${fmt(l.humedad, 1)}</td><td>${fmt(l.vibracion, 2)}</td><td>${fmt(l.ruido, 1)}</td>
                         <td class="${dentro === false ? 'fuera' : 'dentro'}">${dentro === false ? 'Fuera de rango' : (dentro ? 'OK' : '--')}</td></tr>`;
                 })).join('');
@@ -1120,124 +1279,12 @@
                 $('#tablaResultados').html(`
                     <h6><i class="bi bi-table"></i> Resultados</h6>
                     <div class="tabla-scroll"><table class="table table-sm align-middle">
-                        <thead><tr><th>Prueba</th><th>Promedio medido</th><th>Requerido</th><th>Resultado</th></tr></thead>
+                        <thead><tr><th>Estación</th><th>Promedio (últimas 5)</th><th>Requerido</th><th>Resultado</th></tr></thead>
                         <tbody>${filasResultado}</tbody></table></div>
                     <h6><i class="bi bi-activity"></i> Lecturas registradas (${(filasLecturas.match(/<tr>/g) || []).length})</h6>
                     <div class="tabla-scroll"><table class="table table-sm align-middle">
-                        <thead><tr><th>Hora</th><th>Prueba</th><th>RPM</th><th>Temp. (°C)</th><th>Humedad (%)</th><th>Vibración (g)</th><th>Ruido (dB)</th><th>Estado</th></tr></thead>
+                        <thead><tr><th>Hora</th><th>Estación</th><th>RPM</th><th>Temp. (°C)</th><th>Humedad (%)</th><th>Vibración (g)</th><th>Ruido (dB)</th><th>Estado</th></tr></thead>
                         <tbody>${filasLecturas || '<tr><td colspan="8" class="text-center text-muted">Sin lecturas</td></tr>'}</tbody></table></div>`);
-            }
-
-            function siguientePaso() {
-                cargarPaso(pasoActual + 1);
-            }
-
-                        async function mostrarResumenFinal() {
-                pasoActual = pasos.length;
-                const todoOk = pasos.every((p, i) => resultados[i] && resultados[i].aprobado);
-
-                if (!opSeleccionada) {
-                    alert("️ DEBES SELECCIONAR UNA ORDEN DE PRODUCCIÓN ANTES DE FINALIZAR.");
-                    pasoActual = 0;
-                    cargarPaso(0);
-                    return;
-                }
-
-                $('#productInfoBox').hide();
-                $('#stepTitle').text('Resumen Final de Pruebas');
-                $('#stepInstructions').html(`<li>Orden <b>${opSeleccionada.numeroOP}</b> · ${opSeleccionada.producto}</li>`);
-                renderizarTablas();
-
-                $('#liveDataGrid').hide();
-                $('#timerDisplay').css('display', 'none');
-                $('#timerProgress').removeClass('visible');
-                $('#measuring').removeClass('visible');
-
-                $('#resultBadge').removeClass('pass fail').addClass(todoOk ? 'pass' : 'fail').css('display', 'block')
-                    .html(todoOk
-                        ? '<i class="bi bi-trophy-fill"></i> PRODUCTO APROBADO: Cumple todas las especificaciones.'
-                        : '<i class="bi bi-x-octagon-fill"></i> PRODUCTO RECHAZADO: falló una prueba, la pieza se envía a scrap.');
-
-                ocultar($('#btnNext'));
-                ocultar($('#btnStart'));
-                ocultar($('#btnRepeat'));
-                mostrar($('#btnReset'));
-                renderizarPasos();
-
-                $.post('/PruebasSensores/Resultado', { aprobado: todoOk });
-
-                // === GUARDAR EN BD LIGADO A LA ORDEN DE PRODUCCIÓN ===
-                $('#resultBadge').append('<br><small class="text-muted"><i class="bi bi-hourglass-split"></i> Guardando y actualizando contadores de la OP...</small>');
-
-                const duracionTotal = resultados.reduce((acc, curr) => acc + ((curr && curr.duracion) || 0), 0);
-
-                try {
-                    const respuestaBD = await $.ajax({
-                        url: '/PruebasSensores/GuardarPrueba',
-                        type: 'POST',
-                        contentType: 'application/json',
-                        data: JSON.stringify({
-                            OrdenProduccionId: opSeleccionada.id,
-                            EsAprobado: todoOk,
-                            Observaciones: todoOk ? 'Pruebas completadas exitosamente' : 'Fallo en límites establecidos',
-                            DuracionSegundos: duracionTotal,
-                            // Pruebas realizadas que no pasaron: el servidor las usa como motivo del scrap automático
-                            PruebasFallidas: resultados.flatMap(r => r && !r.aprobado ? r.fallas : []),
-                            // Todas las lecturas de la tabla, para guardarlas con el historial de la prueba
-                            Lecturas: lecturasPorPaso.flat().filter(Boolean)
-                        })
-                    });
-
-                    if (respuestaBD.success) {
-                        opSeleccionada.aprobados = respuestaBD.nuevosContadores.aprobados;
-                        opSeleccionada.rechazados = respuestaBD.nuevosContadores.rechazados;
-                        actualizarTarjetaOP();
-
-                        $('#resultBadge small').html(`<i class="bi bi-check-circle-fill text-success"></i> Registro guardado. Contadores actualizados (Aprobados: ${opSeleccionada.aprobados} / Rechazados: ${opSeleccionada.rechazados}).`
-                            + (respuestaBD.scrapRegistrado ? '<br><i class="bi bi-recycle text-danger"></i> La pieza se registró como scrap automáticamente.' : ''));
-
-                        // === VERIFICAR SI LA OP ESTÁ COMPLETA ===
-                        const respuestaCompletar = await $.ajax({
-                            url: '/PruebasSensores/CompletarOP',
-                            type: 'POST',
-                            contentType: 'application/json',
-                            data: JSON.stringify({
-                                OrdenProduccionId: opSeleccionada.id
-                            })
-                        });
-
-                        if (respuestaCompletar.success) {
-                            $('#resultBadge').append(`<br><small class="text-info"><i class="bi bi-info-circle"></i> ${respuestaCompletar.mensaje}</small>`);
-
-                            // Si la OP está completada, recargar la lista de OPs disponibles
-                            if (respuestaCompletar.mensaje.includes("completada")) {
-                                setTimeout(() => {
-                                    alert("✅ La Orden de Producción ha sido completada exitosamente.\n\nAprobados: " + respuestaCompletar.totalAprobados + "\nRechazados: " + respuestaCompletar.totalRechazados);
-                                    cargarOrdenesProduccion(); // Recargar dropdown
-                                }, 2000);
-                            }
-                        }
-                    } else {
-                        $('#resultBadge small').html(`<i class="bi bi-exclamation-triangle-fill text-warning"></i> Error: ${respuestaBD.error}`);
-                    }
-                } catch (error) {
-                    $('#resultBadge small').html(`<i class="bi bi-exclamation-triangle-fill text-danger"></i> Error de conexión al guardar en BD.`);
-                }
-            }
-
-            async function reiniciarTodo() {
-                if (!confirm("¿Está seguro de reiniciar todo el proceso de pruebas?")) return;
-                clearInterval(intervaloPrueba);
-                clearInterval(intervaloPolling);
-                pruebaEnCurso = false;
-                resultados = [];
-                lecturasPorPaso = [];
-                try {
-                    await $.post('/PruebasSensores/Limpiar');
-                    await $.post('/PruebasSensores/Reiniciar');
-                } catch (e) { }
-                $('#productInfoBox').show();
-                cargarPaso(0);
             }
 
             function formatoTiempo(segundos) {
