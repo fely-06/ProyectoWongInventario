@@ -190,7 +190,8 @@ namespace ProyectoWong.Helpers
                 Ruido = LeerNumero(root, "ruido"),
                 Vibracion = LeerNumero(root, "vibracion"),
                 Temperatura = LeerNumero(root, "temp"),
-                Humedad = LeerNumero(root, "hum")
+                Humedad = LeerNumero(root, "hum"),
+                Modo = root.TryGetProperty("modo", out var m) && m.ValueKind == JsonValueKind.String ? m.GetString() : null
             };
             if (root.TryGetProperty("fallas", out var f) && f.ValueKind == JsonValueKind.Array)
                 evento.Fallas = f.EnumerateArray()

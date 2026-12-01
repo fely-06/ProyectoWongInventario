@@ -14,7 +14,7 @@ namespace ProyectoWong.Controllers
     public class PruebasSensoresController : Controller
     {
         // Mismos límites que el Arduino (SCOPY.ino) y la pantalla de pruebas
-        private const double HumedadMin = 60.0;   // %
+        private const double HumedadMin = 50.0;   // %
         private const double HumedadMax = 90.0;   // %
         private const double VibracionMax = 1.30; // g
         private const double RuidoMax = 50.0;     // dB aprox.

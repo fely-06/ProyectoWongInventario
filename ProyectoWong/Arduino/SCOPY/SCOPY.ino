@@ -14,7 +14,7 @@ DHT HT(dhtPin, Type);
 // ---- Configuración de Límites de Prueba (Ajusta según tus especificaciones) ----
 const float tempMin = 18.0;
 const float tempMax = 28.0;
-const float humMin = 60.0;          // % mínimo: el difusor de agua debe humedecer el aire
+const float humMin = 50.0;          // % mínimo: el difusor de agua debe humedecer el aire
 const float humMax = 90.0;          // % máximo (límite útil del DHT11)
 const float rpmMin = 2000.0;
 const float corrienteMax = 500.0;   // Ejemplo: 500 mA máximo permitido

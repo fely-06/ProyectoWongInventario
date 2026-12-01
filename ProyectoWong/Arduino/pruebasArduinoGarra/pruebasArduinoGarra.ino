@@ -91,7 +91,7 @@ const float SIN_LECTURA = 999.0;            // el ultrasónico no vio nada
 // =====================================================================
 const float tempMin = 18.0;
 const float tempMax = 28.0;
-const float humMin = 60.0;
+const float humMin = 50.0;
 const float humMax = 90.0;
 const float rpmMin = 2000.0;
 const float vibracionMax = 1.30;
@@ -279,8 +279,8 @@ void medirRuido() {
 // 7. BANDA
 // =====================================================================
 void motorAvanzar(int velocidad) {
-  digitalWrite(PIN_IN1, LOW);
-  digitalWrite(PIN_IN2, HIGH);
+  digitalWrite(PIN_IN1, HIGH);
+  digitalWrite(PIN_IN2, LOW);
   analogWrite(PIN_ENA, velocidad);
 }
 
@@ -595,7 +595,7 @@ void imprimirDetalle() {
   } else {
     float t = uTemp.promedio(), h = uHum.promedio();
     detallePrueba(F("Temperatura C"), uTemp.hay(), t, 1, F("18 a 28"), t >= tempMin && t <= tempMax);
-    detallePrueba(F("Humedad %"), uHum.hay(), h, 1, F("60 a 90"), h >= humMin && h <= humMax);
+    detallePrueba(F("Humedad %"), uHum.hay(), h, 1, F("50 a 90"), h >= humMin && h <= humMax);
   }
 }
 

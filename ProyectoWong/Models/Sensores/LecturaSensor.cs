@@ -34,6 +34,7 @@ namespace ProyectoWong.Models.Sensores
         public bool? Aprobada { get; set; }
         public List<string> Fallas { get; set; } = new();
         public string? Mensaje { get; set; }
+        public string? Modo { get; set; }           // "plc" cuando la banda la controla el PLC (evento "listo")
         // Promedios con los que el Arduino evaluó la estación (fin_estacion)
         public double? Rpm { get; set; }
         public double? Ruido { get; set; }

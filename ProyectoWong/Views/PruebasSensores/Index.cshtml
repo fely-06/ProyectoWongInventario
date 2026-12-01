@@ -668,7 +668,7 @@
             const LIMITES = {
                 rpm:         { min: 2000, max: null, unidad: 'RPM', decimales: 0, texto: 'Mín. 2000 RPM' },
                 temperatura: { min: 18,   max: 28,   unidad: '°C',  decimales: 1, texto: '18 – 28 °C' },
-                humedad:     { min: 60,   max: 90,   unidad: '%',   decimales: 1, texto: '60 – 90 %' },
+                humedad:     { min: 50,   max: 90,   unidad: '%',   decimales: 1, texto: '50 – 90 %' },
                 vibracion:   { min: null, max: 1.30, unidad: 'g',   decimales: 2, texto: 'Máx. 1.30 g' },
                 ruido:       { min: null, max: 50,   unidad: 'dB',  decimales: 1, texto: 'Máx. 50 dB' }
             };
@@ -725,6 +725,7 @@
             const ID_FALLA = { rpm: 'rpm', temperatura: 'temp', humedad: 'humedad', vibracion: 'vibracion', ruido: 'ruido' };
 
             let lineaActiva = false;      // la pantalla está registrando piezas para la OP elegida
+            let modoPlc = false;          // true con pruebasArduinoGarraPLC: la banda la mueve el PLC
             let ultimoEventoId = 0;
             let revisando = false;
             let piezaActual = null;       // número de pieza que manda el Arduino
@@ -841,10 +842,12 @@
 
             function pantallaEspera() {
                 pasoActual = -1;
-                $('#stepTitle').text('Línea de pruebas automática');
+                $('#stepTitle').text(modoPlc ? 'Línea de pruebas automática · banda controlada por el PLC' : 'Línea de pruebas automática');
                 $('#stepInstructions').html([
                     'Seleccione la orden de producción y presione <b>INICIAR LÍNEA</b>.',
-                    'Coloque la pieza en la entrada de la banda: el sensor ultrasónico la detecta y la banda arranca sola.',
+                    modoPlc
+                        ? 'Coloque la pieza en la entrada de la banda: el sensor ultrasónico la detecta, avisa al PLC y el PLC arranca la banda.'
+                        : 'Coloque la pieza en la entrada de la banda: el sensor ultrasónico la detecta y la banda arranca sola.',
                     'La pieza se detiene 30 s en cada estación. Si falla una, se salta el resto y la garra la manda a rechazadas.',
                     'Cada pieza se guarda sola en la orden al llegar a la garra.'
                 ].map(i => `<li>${i}</li>`).join(''));
@@ -1058,6 +1061,14 @@
             }
 
             async function procesarEvento(ev) {
+                // El Arduino dice en el aviso "listo" quién mueve la banda (pruebasArduinoGarraPLC manda "modo":"plc")
+                if (ev.tipo === 'listo') {
+                    const plc = ev.modo === 'plc';
+                    if (plc !== modoPlc) {
+                        modoPlc = plc;
+                        if (pasoActual < 0) pantallaEspera();
+                    }
+                }
                 if (!lineaActiva) {
                     if (ev.tipo === 'pieza')
                         aviso('<i class="bi bi-exclamation-triangle-fill"></i> Hay una pieza en la banda pero la línea no está iniciada en esta pantalla: su resultado no se guardará.', 'aviso');
@@ -1070,7 +1081,9 @@
                         if (pasoActual < 0 || pasoActual >= pasos.length) estadoLinea('Esperando pieza en la entrada de la banda...');
                         break;
                     case 'detectada':
-                        estadoLinea('Pieza detectada en la entrada. La banda arranca en 2 s...');
+                        estadoLinea(modoPlc
+                            ? 'Pieza detectada en la entrada. Avisando al PLC para que arranque la banda...'
+                            : 'Pieza detectada en la entrada. La banda arranca en 2 s...');
                         break;
                     case 'pieza':
                         nuevaPieza(ev.pieza);
@@ -1078,9 +1091,9 @@
                     case 'avanzando':
                         if (!dePiezaActual) break;
                         detenerTimer();
-                        estadoLinea(ev.estacion <= pasos.length
-                            ? `Banda avanzando a la ${pasos[ev.estacion - 1].titulo}...`
-                            : 'Banda avanzando a la garra para clasificar la pieza...');
+                        estadoLinea((modoPlc ? 'El PLC lleva la pieza' : 'Banda avanzando') + (ev.estacion <= pasos.length
+                            ? ` a la ${pasos[ev.estacion - 1].titulo}...`
+                            : ' a la garra para clasificarla...'));
                         break;
                     case 'estacion':
                         if (!dePiezaActual || !ev.estacion || ev.estacion > pasos.length) break;
