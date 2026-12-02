@@ -568,6 +568,33 @@
                     color: #999;
                     font-style: italic;
                 }
+
+            /* Reporte en tiempo real contra la meta */
+            .reporte-card { padding: 2rem; }
+            .reporte-header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: 1rem; margin-bottom: 1.25rem; }
+            .reporte-titulo { font-weight: 800; margin: 0 0 .25rem; color: var(--color-texto); }
+            .reporte-sub { color: var(--color-texto-claro); font-size: .9rem; }
+            .reporte-metas { display: flex; flex-wrap: wrap; gap: .75rem; }
+            .reporte-metas label { font-size: .72rem; font-weight: 800; text-transform: uppercase; color: var(--color-texto-claro); }
+            .reporte-metas input { width: 140px; margin-top: .25rem; font-weight: 700; }
+            .rep-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: .75rem; margin-bottom: 1.25rem; }
+            .rep-kpi { background: #fff; border-radius: 14px; padding: .8rem 1rem; border-left: 5px solid #cbd5e1; }
+            .rep-kpi.ok { border-left-color: var(--color-verde); }
+            .rep-kpi.warn { border-left-color: #f59e0b; }
+            .rep-kpi.danger { border-left-color: var(--color-rojo); }
+            .rep-kpi .n { font-size: .7rem; font-weight: 800; text-transform: uppercase; color: var(--color-texto-claro); }
+            .rep-kpi .v { font-size: 1.45rem; font-weight: 800; color: var(--color-texto); line-height: 1.3; }
+            .rep-kpi .d { font-size: .75rem; color: var(--color-texto-claro); }
+            .rep-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; }
+            .rep-chart { background: #fff; border-radius: 16px; padding: 1rem 1.1rem; }
+            .rep-chart.ancha { grid-column: 1 / -1; }
+            .rep-chart h6 { font-weight: 800; margin: 0 0 .6rem; display: flex; justify-content: space-between; align-items: center; gap: .5rem; color: var(--color-texto); }
+            .rep-chart h6 select { width: auto; font-weight: 700; }
+            .rep-lienzo { position: relative; height: 250px; }
+            .rep-vacio { position: absolute; inset: 0; display: none; align-items: center; justify-content: center; color: var(--color-texto-claro); font-weight: 700; text-align: center; }
+            .rep-pie { font-size: .75rem; color: var(--color-texto-claro); margin-top: .9rem; text-align: right; }
+            .rep-sin-orden { color: var(--color-texto-claro); font-weight: 700; padding: 1.5rem 0; text-align: center; }
+            @@media (max-width: 900px) { .rep-grid { grid-template-columns: 1fr; } }
     </style>
 </head>
 <body>
@@ -654,13 +681,65 @@
                         <button id="btnStop" class="btn-wizard btn-reset" onclick="detenerLinea()">
                             <i class="bi bi-stop-circle-fill"></i> DETENER LÍNEA
                         </button>
+                        <div class="form-check d-inline-flex align-items-center gap-2 mt-3 justify-content-center w-100">
+                            <input class="form-check-input mt-0" type="checkbox" id="chkAuto" checked>
+                            <label class="form-check-label small fw-bold text-muted" for="chkAuto">
+                                Repetir la prueba hasta completar la orden (la banda arranca sola 10 s después de quedar lista)
+                            </label>
+                        </div>
                     </div>
+                </div>
+            </div>
+
+            <!-- Reporte en tiempo real contra la meta de producción -->
+            <div class="wizard-card reporte-card" id="reporteCard">
+                <div class="reporte-header">
+                    <div>
+                        <h4 class="reporte-titulo">Reporte de producción en tiempo real</h4>
+                        <div class="reporte-sub" id="repSub">Seleccione una orden de producción para ver su avance contra la meta.</div>
+                    </div>
+                    <div class="reporte-metas">
+                        <label>Meta (piezas aprobadas)<input type="number" min="1" id="repMeta" class="form-control form-control-sm"></label>
+                        <label>Ritmo meta (piezas/hora)<input type="number" min="1" id="repRitmo" class="form-control form-control-sm"></label>
+                    </div>
+                </div>
+
+                <div class="rep-sin-orden" id="repSinOrden">Sin orden seleccionada.</div>
+
+                <div id="repContenido" style="display: none;">
+                    <div class="rep-kpis" id="repKpis"></div>
+
+                    <div class="rep-grid">
+                        <div class="rep-chart">
+                            <h6>1. Avance de la orden</h6>
+                            <div class="rep-lienzo"><canvas id="repG1"></canvas><div class="rep-vacio" id="repV1"></div></div>
+                        </div>
+                        <div class="rep-chart">
+                            <h6 id="repT2">2. Lecturas en vivo</h6>
+                            <div class="rep-lienzo"><canvas id="repG2"></canvas><div class="rep-vacio" id="repV2"></div></div>
+                        </div>
+                        <div class="rep-chart ancha">
+                            <h6>3. Producción acumulada contra el plan</h6>
+                            <div class="rep-lienzo"><canvas id="repG3"></canvas><div class="rep-vacio" id="repV3"></div></div>
+                        </div>
+                        <div class="rep-chart">
+                            <h6>4. Pieza actual: tiempo por estación</h6>
+                            <div class="rep-lienzo"><canvas id="repG4"></canvas><div class="rep-vacio" id="repV4"></div></div>
+                        </div>
+                        <div class="rep-chart">
+                            <h6>5. Resultados por prueba de la orden</h6>
+                            <div class="rep-lienzo"><canvas id="repG5"></canvas><div class="rep-vacio" id="repV5"></div></div>
+                        </div>
+                    </div>
+
+                    <div class="rep-pie" id="repActualizado"></div>
                 </div>
             </div>
         </main>
     </div>
 
     <script src="~/lib/jquery/dist/jquery.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
     <script>
             // La línea de pruebas la controla el Arduino (pruebasArduinoGarra): la banda lleva la pieza
             // por 3 estaciones de 30 s y la garra la clasifica. Esta pantalla solo sigue los avisos
@@ -957,6 +1036,7 @@
             }
 
             function actualizarTarjetaOP() {
+                actualizarReporte();   // el reporte se refresca con cada cambio de orden o pieza guardada
                 if (!opSeleccionada) {
                     $('#opProgressCard').addClass('d-none');
                     return;
@@ -1012,10 +1092,43 @@
             async function detenerLinea(sinConfirmar) {
                 if (!sinConfirmar && piezaActual !== null && pasoActual < pasos.length &&
                     !confirm("Hay una pieza en prueba. Si detiene la línea su resultado no se guardará. ¿Detener?")) return;
+                cancelarSiguiente();
                 try { await $.post('/PruebasSensores/Detener'); } catch (e) { }
                 lineaActiva = false;
                 piezaActual = null;
                 pantallaEspera();
+            }
+
+            // ---------- Repetir la prueba hasta completar la orden ----------
+            // Cada vez que la línea queda lista (al iniciar o después de clasificar una pieza) y aún faltan
+            // piezas por probar, cuenta 10 s y arranca la banda sola. Si el sensor detecta la pieza antes,
+            // la cuenta se cancela y sigue el ciclo normal.
+            const ESPERA_SIGUIENTE = 10;
+            let cuentaSiguiente = null;
+            let segundosSiguiente = 0;
+
+            function quedanPiezas() {
+                return !!opSeleccionada && (opSeleccionada.aprobados + opSeleccionada.rechazados) < opSeleccionada.cantidadTotal;
+            }
+
+            function programarSiguiente() {
+                cancelarSiguiente();
+                if (!lineaActiva || !$('#chkAuto').is(':checked') || !quedanPiezas()) return;
+                const siguiente = opSeleccionada.aprobados + opSeleccionada.rechazados + 1;
+                segundosSiguiente = ESPERA_SIGUIENTE;
+                const mostrarCuenta = () => estadoLinea(`Pieza ${siguiente} de ${opSeleccionada.cantidadTotal}: coloque la pieza en la entrada. La banda arranca sola en ${segundosSiguiente} s (o antes si el sensor la detecta).`);
+                mostrarCuenta();
+                cuentaSiguiente = setInterval(() => {
+                    segundosSiguiente--;
+                    if (segundosSiguiente > 0) { mostrarCuenta(); return; }
+                    cancelarSiguiente();
+                    if (lineaActiva && quedanPiezas()) forzarPieza();
+                }, 1000);
+            }
+
+            function cancelarSiguiente() {
+                if (cuentaSiguiente) clearInterval(cuentaSiguiente);
+                cuentaSiguiente = null;
             }
 
             // Arranca la banda aunque el ultrasónico no haya visto la pieza
@@ -1079,13 +1192,16 @@
                 switch (ev.tipo) {
                     case 'listo':
                         if (pasoActual < 0 || pasoActual >= pasos.length) estadoLinea('Esperando pieza en la entrada de la banda...');
+                        programarSiguiente();
                         break;
                     case 'detectada':
+                        cancelarSiguiente();
                         estadoLinea(modoPlc
                             ? 'Pieza detectada en la entrada. Avisando al PLC para que arranque la banda...'
                             : 'Pieza detectada en la entrada. La banda arranca en 2 s...');
                         break;
                     case 'pieza':
+                        cancelarSiguiente();
                         nuevaPieza(ev.pieza);
                         break;
                     case 'avanzando':
@@ -1256,6 +1372,7 @@
             }
 
             function errorLinea(mensaje) {
+                cancelarSiguiente();
                 detenerTimer();
                 lineaActiva = false;
                 piezaActual = null;
@@ -1304,6 +1421,366 @@
                 const m = Math.floor(segundos / 60).toString().padStart(2, '0');
                 const s = (segundos % 60).toString().padStart(2, '0');
                 return `${m}:${s}`;
+            }
+    </script>
+    <script>
+            // ===== Reporte en tiempo real contra la meta de producción =====
+            // Las 5 gráficas se recalculan cada segundo: combinan las piezas ya guardadas de la orden
+            // (se piden al servidor cada 10 s y al guardar cada pieza) con la pieza que va en la banda
+            // (estación, segundos y lecturas que manda el Arduino en ese momento).
+            const REP_COLOR = {
+                aprobada: '#9abf17', rechazada: '#dc2626', pendiente: '#cbd5e1', enPrueba: '#f59e0b',
+                meta: '#4a5568', real: '#2f855a', serie1: '#2b6cb0', serie2: '#d53f8c'
+            };
+            const REP_RITMO_DEFECTO = 20;      // piezas por hora
+            const REP_INTERVALO_MS = 10000;
+            const REP_NOMBRES = { rpm: 'RPM', ruido: 'Ruido', vibracion: 'Vibración', temperatura: 'Temperatura', humedad: 'Humedad' };
+            const REP_CAMPOS = ['rpm', 'ruido', 'vibracion', 'temperatura', 'humedad'];
+            let repDatos = null;
+            let repOrdenMetas = null;
+            let repCargando = false;
+            let repVivo = null;
+            const repGraficas = {};
+
+            if (window.Chart) {
+                Chart.defaults.font.family = "'Nunito', sans-serif";
+                Chart.defaults.color = '#4a5568';
+            }
+
+            $(function () {
+                $('#repMeta, #repRitmo').on('input change', function () {
+                    if (!repDatos) return;
+                    const id = repDatos.orden.id;
+                    repGuardar('repMeta_' + id, $('#repMeta').val());
+                    repGuardar('repRitmo_' + id, $('#repRitmo').val());
+                    repPintar();
+                });
+                $('#selectOrdenProduccion').on('change', function () {
+                    if (!$(this).val()) { repOrdenFija = null; actualizarReporte(); }
+                });
+                setInterval(actualizarReporte, REP_INTERVALO_MS);
+                setInterval(repTiempoReal, 1000);
+            });
+
+            function repLeer(clave, defecto) {
+                try {
+                    const v = parseInt(localStorage.getItem(clave), 10);
+                    return v > 0 ? v : defecto;
+                } catch (e) { return defecto; }
+            }
+
+            function repGuardar(clave, valor) {
+                try { localStorage.setItem(clave, valor); } catch (e) { }
+            }
+
+            // Piezas guardadas de la orden (servidor)
+            // Al terminar la orden sale de la lista; el reporte se queda mostrando su resultado final
+            // hasta que se elija otra orden.
+            let repOrdenFija = null;
+
+            function actualizarReporte() {
+                const ordenId = (typeof opSeleccionada !== 'undefined' && opSeleccionada) ? opSeleccionada.id : repOrdenFija;
+                if (!ordenId) {
+                    repDatos = null;
+                    $('#repContenido').hide();
+                    $('#repSinOrden').show();
+                    $('#repSub').text('Seleccione una orden de producción para ver su avance contra la meta.');
+                    return;
+                }
+                if (repCargando) return;
+                repCargando = true;
+                repOrdenFija = ordenId;
+                $.get('/PruebasSensores/Reporte', { ordenId: ordenId })
+                    .done(function (r) {
+                        if (!r || !r.success) return;
+                        repDatos = r;
+                        if (repOrdenMetas !== r.orden.id) {
+                            repOrdenMetas = r.orden.id;
+                            $('#repMeta').val(repLeer('repMeta_' + r.orden.id, r.orden.cantidadTotal || 1));
+                            $('#repRitmo').val(repLeer('repRitmo_' + r.orden.id, REP_RITMO_DEFECTO));
+                        }
+                        repPintar();
+                    })
+                    .always(function () { repCargando = false; });
+            }
+
+            // La pieza que va en la banda (todavía no guardada)
+            function repEnCurso() {
+                return typeof lineaActiva !== 'undefined' && lineaActiva && piezaActual !== null && pasoActual < pasos.length;
+            }
+
+            function repTiempoReal() {
+                if (!repDatos) return;
+                if (repEnCurso()) {
+                    const pieza = piezaActual;
+                    $.get('/PruebasSensores/Ultimos').done(function (r) {
+                        if (piezaActual !== pieza) return;
+                        repVivo = { pieza, lecturas: (r.historial || []).filter(l => !l.error && l.pieza === pieza) };
+                    });
+                } else {
+                    repVivo = null;
+                }
+                repPintar();
+            }
+
+            // Qué tanto lleva la pieza en curso, de 0 a 1 (las 3 estaciones = 1)
+            function repProgresoPieza() {
+                if (!repEnCurso()) return 0;
+                const hechas = resultados.filter(Boolean);
+                if (hechas.some(r => !r.aprobado)) return 1;   // falló: ya solo va a la garra
+                let avance = hechas.length;
+                if (midiendo && pasos[pasoActual]) {
+                    const dur = pasos[pasoActual].duracion;
+                    avance += Math.min(Math.max((dur - tiempoRestante) / dur, 0), 1);
+                }
+                return Math.min(avance / pasos.length, 1);
+            }
+
+            const repDos = (n) => String(n).padStart(2, '0');
+            const repHora = (d) => `${repDos(d.getHours())}:${repDos(d.getMinutes())}`;
+
+            function repDuracion(horas) {
+                const min = Math.max(Math.round(horas * 60), 1);
+                const h = Math.floor(min / 60), m = min % 60;
+                return h > 0 ? `${h} h ${m} min` : `${m} min`;
+            }
+
+            function repKpi(nombre, valor, detalle, estado) {
+                return `<div class="rep-kpi ${estado || ''}"><div class="n">${nombre}</div><div class="v">${valor}</div><div class="d">${detalle}</div></div>`;
+            }
+
+            // Crea la gráfica la primera vez y después solo cambia sus datos (sin parpadeo)
+            function repGrafica(id, config) {
+                if (!window.Chart) return;
+                const g = repGraficas[id];
+                if (g && g.config.type === config.type) {
+                    g.data = config.data;
+                    g.options = config.options;
+                    g.update('none');
+                } else {
+                    if (g) g.destroy();
+                    repGraficas[id] = new Chart(document.getElementById(id), config);
+                }
+            }
+
+            function repVacio(n, texto) {
+                $('#repV' + n).text(texto || '').css('display', texto ? 'flex' : 'none');
+                $('#repG' + n).css('visibility', texto ? 'hidden' : 'visible');
+            }
+
+            function repPintar() {
+                const r = repDatos;
+                const o = r.orden;
+                const piezas = r.piezas || [];
+                const total = Math.max(o.cantidadTotal || 0, 1);
+                const meta = Math.max(parseInt($('#repMeta').val(), 10) || total, 1);
+                const ritmo = Math.max(parseInt($('#repRitmo').val(), 10) || REP_RITMO_DEFECTO, 1);
+                const ahora = new Date();
+                const enCurso = repEnCurso();
+                const avancePieza = repProgresoPieza();
+
+                const probadas = piezas.length;
+                const aprobadas = piezas.filter(p => p.aprobada).length;
+                const rechazadas = probadas - aprobadas;
+                const inicio = probadas ? new Date(piezas[0].inicio) : (enCurso && inicioPieza ? new Date(inicioPieza) : null);
+                const horas = inicio ? Math.max((ahora - inicio) / 3600000, 1 / 60) : 0;
+                const avanceReal = probadas + avancePieza;              // piezas probadas, contando la que va en la banda
+                const ritmoReal = horas ? avanceReal / horas : 0;
+                const plan = inicio ? Math.min(total, ritmo * horas) : 0;
+                const fpy = probadas ? aprobadas / probadas * 100 : null;
+                const faltanOrden = Math.max(total - avanceReal, 0);
+
+                $('#repSinOrden').hide();
+                $('#repContenido').show();
+                $('#repSub').text(`Orden ${o.numeroOP} · ${o.producto} · ${total} piezas a probar`);
+
+                // ----- Indicadores -----
+                let estado, estadoTexto;
+                if (probadas >= total) { estado = 'ok'; estadoTexto = 'Orden terminada'; }
+                else if (!inicio) { estado = ''; estadoTexto = 'Sin iniciar'; }
+                else if (avanceReal >= plan * 0.9) { estado = 'ok'; estadoTexto = 'En tiempo'; }
+                else if (avanceReal >= plan * 0.7) { estado = 'warn'; estadoTexto = 'Ligeramente atrasado'; }
+                else { estado = 'danger'; estadoTexto = 'Atrasado'; }
+
+                let vivoValor = 'Ninguna', vivoDetalle = lineaActiva ? 'Línea esperando pieza' : 'Línea detenida';
+                if (enCurso) {
+                    vivoValor = `Pieza ${probadas + 1} de ${total}`;
+                    if (midiendo) vivoDetalle = `Estación ${pasoActual + 1} · quedan ${tiempoRestante} s`;
+                    else vivoDetalle = 'Banda avanzando';
+                }
+                const estadoMeta = aprobadas >= meta ? 'ok' : (probadas >= total ? 'danger' : '');
+                const estadoRitmo = !inicio ? '' : ritmoReal >= ritmo ? 'ok' : ritmoReal >= ritmo * 0.8 ? 'warn' : 'danger';
+                const estadoFpy = fpy === null ? '' : fpy >= 95 ? 'ok' : fpy >= 85 ? 'warn' : 'danger';
+                const eta = probadas >= total ? 'Terminada' : ritmoReal > 0 ? repDuracion(faltanOrden / ritmoReal) : '—';
+
+                $('#repKpis').html(
+                    repKpi('En la banda ahora', vivoValor, vivoDetalle, enCurso ? 'warn' : '') +
+                    repKpi('Avance de la orden', `${avanceReal.toFixed(1)} / ${total}`, `${(avanceReal / total * 100).toFixed(1)} % probado`, estado) +
+                    repKpi('Meta de aprobadas', `${aprobadas} / ${meta}`, `${(aprobadas / meta * 100).toFixed(1)} % de la meta`, estadoMeta) +
+                    repKpi('Estado contra el plan', estadoTexto, `Plan a esta hora: ${plan.toFixed(1)} piezas`, estado) +
+                    repKpi('Ritmo real', `${ritmoReal.toFixed(1)} pzs/h`, `Meta: ${ritmo} pzs/h`, estadoRitmo) +
+                    repKpi('Rendimiento (FPY)', fpy === null ? '—' : `${fpy.toFixed(1)} %`, `${aprobadas} aprobadas de ${probadas}`, estadoFpy) +
+                    repKpi('Para terminar la orden', eta, probadas >= total ? 'Todas las piezas probadas' : `Faltan ${faltanOrden.toFixed(1)} piezas al ritmo actual`, '')
+                );
+
+                // ----- 1. Avance de la orden (la pieza en la banda avanza segundo a segundo) -----
+                repVacio(1, null);
+                repGrafica('repG1', {
+                    type: 'doughnut',
+                    data: {
+                        labels: ['Aprobadas', 'Rechazadas', 'En prueba', 'Pendientes'],
+                        datasets: [{
+                            data: [aprobadas, rechazadas, +avancePieza.toFixed(2), +Math.max(total - avanceReal, 0).toFixed(2)],
+                            backgroundColor: [REP_COLOR.aprobada, REP_COLOR.rechazada, REP_COLOR.enPrueba, REP_COLOR.pendiente],
+                            borderWidth: 0
+                        }]
+                    },
+                    options: { responsive: true, maintainAspectRatio: false, cutout: '62%', plugins: { legend: { position: 'bottom' } } }
+                });
+
+                // ----- 2. Lecturas en vivo de la estación donde está la pieza -----
+                if (!enCurso) {
+                    $('#repT2').text('2. Lecturas en vivo');
+                    repVacio(2, lineaActiva ? 'Esperando una pieza en la banda' : 'Inicie la línea para ver las lecturas en vivo');
+                } else if (!midiendo) {
+                    $('#repT2').text('2. Lecturas en vivo');
+                    repVacio(2, 'La banda lleva la pieza a la siguiente estación...');
+                } else {
+                    const paso = pasos[pasoActual];
+                    $('#repT2').text(`2. Lecturas en vivo · ${paso.titulo}`);
+                    const lecturas = (repVivo && repVivo.pieza === piezaActual ? repVivo.lecturas : [])
+                        .filter(l => l.estacion === pasoActual + 1).slice().reverse();
+                    if (!lecturas.length) repVacio(2, 'Esperando la primera lectura...');
+                    else {
+                        repVacio(2, null);
+                        const etiquetas = lecturas.map((l, i) => `${i + 1} s`);
+                        const colores = [REP_COLOR.serie1, REP_COLOR.serie2];
+                        const series = [];
+                        const escalas = { x: { ticks: { autoSkip: true, maxRotation: 0 } } };
+                        paso.metricas.forEach((campo, i) => {
+                            const lim = LIMITES[campo];
+                            const eje = i === 0 ? 'y' : 'y2';
+                            escalas[eje] = { position: i === 0 ? 'left' : 'right', title: { display: true, text: lim.unidad }, grid: { drawOnChartArea: i === 0 } };
+                            series.push({ label: `${METRICAS[campo].etiqueta} (${lim.unidad})`, data: lecturas.map(l => esNumero(l[campo]) ? +l[campo].toFixed(lim.decimales) : null), borderColor: colores[i], backgroundColor: colores[i], yAxisID: eje, borderWidth: 2, pointRadius: 2, spanGaps: true, tension: 0.25 });
+                            if (lim.min !== null) series.push({ label: `Mín. ${METRICAS[campo].etiqueta}`, data: etiquetas.map(() => lim.min), borderColor: colores[i], borderDash: [6, 4], yAxisID: eje, pointRadius: 0, borderWidth: 1 });
+                            if (lim.max !== null) series.push({ label: `Máx. ${METRICAS[campo].etiqueta}`, data: etiquetas.map(() => lim.max), borderColor: colores[i], borderDash: [6, 4], yAxisID: eje, pointRadius: 0, borderWidth: 1 });
+                        });
+                        repGrafica('repG2', {
+                            type: 'line',
+                            data: { labels: etiquetas, datasets: series },
+                            options: { responsive: true, maintainAspectRatio: false, scales: escalas, plugins: { legend: { position: 'bottom', labels: { boxWidth: 12 } } } }
+                        });
+                    }
+                }
+
+                // ----- 3. Producción acumulada contra el plan (el punto "Ahora" corre con el reloj) -----
+                if (!inicio) repVacio(3, 'Aún no se prueba ninguna pieza de esta orden');
+                else {
+                    repVacio(3, null);
+                    const etiquetas = ['Inicio'], real = [0], buenas = [0], planSerie = [0];
+                    let acumOk = 0;
+                    piezas.forEach((p, i) => {
+                        const fin = new Date(p.fin);
+                        if (p.aprobada) acumOk++;
+                        etiquetas.push(`P${p.numero} · ${repHora(fin)}`);
+                        real.push(i + 1);
+                        buenas.push(acumOk);
+                        planSerie.push(+Math.min(total, ritmo * Math.max((fin - inicio) / 3600000, 0)).toFixed(2));
+                    });
+                    etiquetas.push(`Ahora · ${repHora(ahora)}:${repDos(ahora.getSeconds())}`);
+                    real.push(+avanceReal.toFixed(2));
+                    buenas.push(acumOk);
+                    planSerie.push(+plan.toFixed(2));
+                    repGrafica('repG3', {
+                        type: 'line',
+                        data: {
+                            labels: etiquetas,
+                            datasets: [
+                                { label: 'Probadas (incluye la pieza en curso)', data: real, borderColor: REP_COLOR.enPrueba, backgroundColor: 'rgba(245,158,11,0.12)', fill: true, borderWidth: 2, pointRadius: 2 },
+                                { label: 'Aprobadas', data: buenas, borderColor: REP_COLOR.real, stepped: true, borderWidth: 2, pointRadius: 2 },
+                                { label: 'Plan según ritmo meta', data: planSerie, borderColor: REP_COLOR.meta, borderDash: [6, 4], pointRadius: 0, borderWidth: 2 },
+                                { label: 'Total de la orden', data: etiquetas.map(() => total), borderColor: REP_COLOR.rechazada, pointRadius: 0, borderWidth: 1.5 }
+                            ]
+                        },
+                        options: {
+                            responsive: true, maintainAspectRatio: false,
+                            scales: { y: { beginAtZero: true, suggestedMax: total, ticks: { precision: 0 } }, x: { ticks: { maxRotation: 0, autoSkip: true } } },
+                            plugins: { legend: { position: 'bottom' } }
+                        }
+                    });
+                }
+
+                // ----- 4. Pieza actual: segundos medidos en cada estación -----
+                if (!enCurso) repVacio(4, lineaActiva ? 'Esperando una pieza en la banda' : 'Sin pieza en la banda');
+                else {
+                    repVacio(4, null);
+                    const fallo = resultados.some(x => x && !x.aprobado);
+                    const medidos = [], restantes = [], colores = [];
+                    pasos.forEach((p, i) => {
+                        let m = 0;
+                        if (resultados[i]) m = p.duracion;
+                        else if (i === pasoActual && midiendo) m = Math.max(p.duracion - tiempoRestante, 0);
+                        const omitida = fallo && !resultados[i];
+                        medidos.push(m);
+                        restantes.push(omitida ? 0 : p.duracion - m);
+                        colores.push(resultados[i] ? (resultados[i].aprobado ? REP_COLOR.aprobada : REP_COLOR.rechazada) : REP_COLOR.enPrueba);
+                    });
+                    repGrafica('repG4', {
+                        type: 'bar',
+                        data: {
+                            labels: pasos.map((p, i) => `Est. ${i + 1} · ${p.etiqueta}`),
+                            datasets: [
+                                { label: 'Segundos medidos', data: medidos, backgroundColor: colores, stack: 's' },
+                                { label: 'Por medir', data: restantes, backgroundColor: REP_COLOR.pendiente, stack: 's' }
+                            ]
+                        },
+                        options: {
+                            indexAxis: 'y', responsive: true, maintainAspectRatio: false,
+                            scales: { x: { stacked: true, min: 0, max: Math.max(...pasos.map(p => p.duracion)), title: { display: true, text: 'segundos' } }, y: { stacked: true } },
+                            plugins: { legend: { position: 'bottom' } }
+                        }
+                    });
+                }
+
+                // ----- 5. Resultados por prueba: piezas guardadas + estaciones de la pieza en curso -----
+                const pasaron = {}, fallaron = {}, ahoraMide = {};
+                REP_CAMPOS.forEach(c => { pasaron[c] = 0; fallaron[c] = 0; ahoraMide[c] = 0; });
+                piezas.forEach(p => REP_CAMPOS.forEach(c => {
+                    const ok = dentroDeLimites(c, p[c]);
+                    if (ok === true) pasaron[c]++;
+                    else if (ok === false) fallaron[c]++;
+                }));
+                if (enCurso) {
+                    pasos.forEach((p, i) => {
+                        if (resultados[i]) p.evalua.forEach(c => {
+                            if ((resultados[i].fallas || []).includes(ID_FALLA[c])) fallaron[c]++; else pasaron[c]++;
+                        });
+                        else if (i === pasoActual && midiendo) p.evalua.forEach(c => ahoraMide[c] = 1);
+                    });
+                }
+                const hayResultados = REP_CAMPOS.some(c => pasaron[c] + fallaron[c] + ahoraMide[c] > 0);
+                if (!hayResultados) repVacio(5, 'Aún no hay pruebas en esta orden');
+                else {
+                    repVacio(5, null);
+                    repGrafica('repG5', {
+                        type: 'bar',
+                        data: {
+                            labels: REP_CAMPOS.map(c => REP_NOMBRES[c]),
+                            datasets: [
+                                { label: 'Pasaron', data: REP_CAMPOS.map(c => pasaron[c]), backgroundColor: REP_COLOR.aprobada, stack: 'r' },
+                                { label: 'Fallaron', data: REP_CAMPOS.map(c => fallaron[c]), backgroundColor: REP_COLOR.rechazada, stack: 'r' },
+                                { label: 'Midiendo ahora', data: REP_CAMPOS.map(c => ahoraMide[c]), backgroundColor: REP_COLOR.enPrueba, stack: 'r' }
+                            ]
+                        },
+                        options: {
+                            responsive: true, maintainAspectRatio: false,
+                            scales: { x: { stacked: true }, y: { stacked: true, beginAtZero: true, suggestedMax: total, ticks: { precision: 0 } } },
+                            plugins: { legend: { position: 'bottom' } }
+                        }
+                    });
+                }
+
+                $('#repActualizado').text(`Actualizado ${repHora(ahora)}:${repDos(ahora.getSeconds())} · las gráficas se recalculan cada segundo`);
             }
     </script>
 </body>

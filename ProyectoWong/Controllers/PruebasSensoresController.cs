@@ -70,6 +70,81 @@ namespace ProyectoWong.Controllers
         public IActionResult Reiniciar() { bool enviado = _serialService.EnviarComando("RESET"); return Json(new { success = enviado }); }
 
         // 1. OBTENER ÓRDENES LISTAS PARA PRUEBAS TÉCNICAS
+        // REPORTE EN TIEMPO REAL DE LA ORDEN: piezas probadas (con el promedio de sus lecturas)
+        // y causas de rechazo, para comparar el avance contra la meta de producción.
+        [HttpGet("Reporte")]
+        public async Task<IActionResult> Reporte(int ordenId)
+        {
+            var orden = await _db.OrdenProduccion.AsNoTracking()
+                .Include(o => o.Producto)
+                .FirstOrDefaultAsync(o => o.Id == ordenId);
+            if (orden == null)
+                return Json(new { success = false, error = "Orden de producción no encontrada." });
+
+            var historial = await _db.HistorialPruebasSensores.AsNoTracking()
+                .Where(h => h.OrdenProduccionId == ordenId)
+                .OrderBy(h => h.FechaFin)
+                .Select(h => new { h.Id, h.FechaInicio, h.FechaFin, h.ResultadoFinal, h.DuracionSegundos })
+                .ToListAsync();
+
+            var ids = historial.Select(h => h.Id).ToList();
+            var promedios = await _db.DetalleLecturasSensores.AsNoTracking()
+                .Where(d => ids.Contains(d.HistorialId))
+                .GroupBy(d => d.HistorialId)
+                .Select(g => new
+                {
+                    HistorialId = g.Key,
+                    Rpm = g.Average(d => d.Rpm),
+                    Ruido = g.Average(d => d.Ruido),
+                    Vibracion = g.Average(d => d.Vibracion),
+                    Temperatura = g.Average(d => d.Temperatura),
+                    Humedad = g.Average(d => d.Humedad)
+                })
+                .ToDictionaryAsync(x => x.HistorialId);
+
+            // Solo el scrap que generan las pruebas de sensores (el automático)
+            var causas = await _db.RegistrosScrap.AsNoTracking()
+                .Where(r => r.OrdenProduccionId == ordenId && r.Automatico)
+                .GroupBy(r => r.MotivoRechazo)
+                .Select(g => new { motivo = g.Key, cantidad = g.Sum(r => r.Cantidad) })
+                .OrderByDescending(x => x.cantidad)
+                .ToListAsync();
+
+            var piezas = historial.Select((h, i) =>
+            {
+                promedios.TryGetValue(h.Id, out var p);
+                return new
+                {
+                    numero = i + 1,
+                    inicio = h.FechaInicio,
+                    fin = h.FechaFin,
+                    aprobada = h.ResultadoFinal == "APROBADO",
+                    duracion = h.DuracionSegundos,
+                    rpm = p?.Rpm,
+                    ruido = p?.Ruido,
+                    vibracion = p?.Vibracion,
+                    temperatura = p?.Temperatura,
+                    humedad = p?.Humedad
+                };
+            }).ToList();
+
+            return Json(new
+            {
+                success = true,
+                generado = DateTime.Now,
+                orden = new
+                {
+                    id = orden.Id,
+                    numeroOP = orden.NumeroOP,
+                    producto = orden.Producto != null ? orden.Producto.Nombre : "—",
+                    cantidadTotal = orden.CantidadAprobada,
+                    estado = orden.Estado
+                },
+                piezas,
+                causas
+            });
+        }
+
         [HttpGet("OrdenesActivas")]
         public IActionResult OrdenesActivas()
         {
